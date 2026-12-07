@@ -3,7 +3,6 @@
 class Player;
 class Enemy;
 class GameCamera;
-class BossStage;
 class LastStandStage;
 class UIManager;
 
@@ -23,8 +22,7 @@ public:
 	void Render(RenderContext& rc);
 
 private:
-	BossStage* m_bossStage = nullptr;   // ボス戦の広間。
-	LastStandStage* m_lastStandStage = nullptr;   // 広間の手前の一本道（テスト）。
+	LastStandStage* m_lastStandStage = nullptr;   // 一本道と砦の中庭（テスト）。
 	Player* m_player = nullptr;
 	Enemy* m_enemy = nullptr;
 	GameCamera* m_gameCamera = nullptr;

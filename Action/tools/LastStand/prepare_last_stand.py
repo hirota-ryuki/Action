@@ -1,4 +1,4 @@
-"""LastStand（4エリアの一本道）のテスト用モデルを作る。
+"""LastStand（3エリアの一本道と、奥の砦の中庭）のテスト用モデルを作る。
 
 blender -b --factory-startup -P prepare_last_stand.py -- <Meshy の FBX と zip があるフォルダ>
 
@@ -6,10 +6,12 @@ blender -b --factory-startup -P prepare_last_stand.py -- <Meshy の FBX と zip 
     <MESHY_DIR>/<Meshy の名前>.fbx
     <MESHY_DIR>/<Meshy の名前>-PBR-2K.zip  （_BaseColor.jpg・_Normal.png・_Roughness.png・_Metallic.png）
 出力（Game/Assets/modelData/stage/laststand/）:
-    <部品>/<部品>.fbx と <部品>_albedo.png・_spec.png・_normal.png
-    ground/LastStandGround.fbx       道路・歩道・空き地（見た目）
+    <部品>/<部品>_r0.fbx・_r90.fbx・_r180.fbx・_r270.fbx  Y 軸まわりに前もって回した4つ（ゲームでは位置だけ決めて置く）
+    <部品>/<部品>_albedo.png・_spec.png・_normal.png       4つで同じテクスチャを使う
+    ground/LastStandGround.fbx       道路・歩道・空き地・横断歩道・中庭（見た目）
     ground/LastStandCollision.fbx    地面と、外へ出ないための見えない壁（当たり判定だけ）
 部品の置き場所はゲームのコード（LastStandStage.cpp）に書く。ここでは1つずつの形に整えるだけ。
+回す向き: ゲームで Y 軸まわりに +90° 回すと、正面（回す前は +Z）が +X を向く。
 """
 import bpy, bmesh, os, sys, zipfile, tempfile
 import numpy as np
@@ -49,14 +51,19 @@ PARTS = {
 PART_METALLIC_SCALE = 0.6   # ボス戦の広間と同じ（空の映り込みで光りすぎないように）
 PART_SMOOTH_MAX = 0.6
 
-# 地面（ゲームの座標、メートル。X が横、Z が奥＝ボス戦の広間の方）
-STREET_Z_START = -182.0
-STREET_Z_END = -24.0        # ボス戦の広間の入口の壁
-ROAD_HALF_WIDTH = 5.0
-SIDEWALK_OUTER = 8.0
+# 地面（ゲームの座標、メートル。X が横、Z が奥＝砦の中庭の方）
+ROTATIONS = (0, 90, 180, 270)
+STREET_Z_START = -4.0
+STREET_Z_END = 128.0        # ここから奥が砦の中庭
+COURTYARD_Z_END = 160.0
+ROAD_HALF_WIDTH = 4.65
+SIDEWALK_OUTER = 6.35
 GROUND_OUTER = 40.0
-BOUNDS_X = 30.0             # 見えない壁の位置（左右）
+CROSSWALK_ZS = (4.0, 43.0, 86.0, 124.0)   # 横断歩道（エリアの境目）
+CROSSWALK_DEPTH = 4.0
+BOUNDS_X = 24.0             # 見えない壁の位置（左右）
 BOUNDS_HEIGHT = 30.0
+COURTYARD_HALF_WIDTH = 24.0
 
 
 def log(*a):
@@ -197,9 +204,19 @@ def prepare_part(name, meshy):
     mat = part_textures(name, meshy, out_dir)
     obj.data.materials.clear()
     obj.data.materials.append(mat)
-    obj.name = name
-    obj.data.name = name
-    export([obj], os.path.join(out_dir, name + ".fbx"))
+    for deg in ROTATIONS:
+        o = obj.copy()
+        o.data = obj.data.copy()
+        bpy.context.scene.collection.objects.link(o)
+        o.rotation_euler = (0.0, 0.0, np.radians(deg))   # Blender の Z 回り = ゲームの Y 回り（同じ向き）
+        bpy.ops.object.select_all(action="DESELECT")
+        o.select_set(True)
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+        o.name = f"{name}_r{deg}"
+        o.data.name = o.name
+        export([o], os.path.join(out_dir, f"{name}_r{deg}.fbx"))
+        bpy.data.objects.remove(o)
     log("PART", name, "size(m) x=%.2f y=%.2f z=%.2f" % tuple(size), "tris", sum(len(p.vertices) - 2 for p in obj.data.polygons))
 
 
@@ -231,9 +248,12 @@ def noise(h, w, scale, seed):
 
 
 def ground_texture(kind, size=1024):
+    if kind == "courtyard":
+        size = 2048
     h = w = size
-    n = noise(h, w, 8, {"road": 1, "sidewalk": 2, "dirt": 3}[kind])
-    fine = noise(h, w, 64, {"road": 4, "sidewalk": 5, "dirt": 6}[kind])
+    seeds = {"road": 1, "sidewalk": 2, "dirt": 3, "crosswalk": 7, "courtyard": 8}
+    n = noise(h, w, 8, seeds[kind])
+    fine = noise(h, w, 64, seeds[kind] + 10)
     alb = np.ones((h, w, 4), np.float32)
     if kind == "road":
         # 1枚 = 横 10m（道の幅）× 縦 10m。真ん中に破線、端に白線。
@@ -256,6 +276,33 @@ def ground_texture(kind, size=1024):
         joint = (np.minimum(u, 1 - u) < 0.006) | (np.minimum(v, 1 - v) < 0.006)
         for i in range(3):
             alb[..., i] = np.where(joint, alb[..., i] * 0.45, alb[..., i])
+        smooth = 0.2
+    elif kind == "crosswalk":
+        # 1枚 = 道の幅（9.3m）× 4m。白い帯を道に沿って並べる。地は透明にせず、道路と同じ色。
+        g = 0.07 + 0.05 * n + 0.04 * fine
+        alb[..., 0] = g; alb[..., 1] = g; alb[..., 2] = g * 1.05
+        u = np.linspace(0, 1, w, endpoint=False)[None, :].repeat(h, 0)
+        v = np.linspace(0, 1, h, endpoint=False)[:, None].repeat(w, 1)
+        stripe = ((u * 9.3) % 0.9 < 0.5) & (v > 0.1) & (v < 0.9) & (u > 0.03) & (u < 0.97) & (fine > 0.3)
+        for i, c in enumerate((0.6, 0.6, 0.58)):
+            alb[..., i] = np.where(stripe, c * (0.75 + 0.25 * n), alb[..., i])
+        smooth = 0.25
+    elif kind == "courtyard":
+        # 中庭全体で1枚（48m × 32m）。コンクリートの板に、真ん中のオレンジの円と十字。
+        g = 0.26 + 0.08 * n + 0.05 * fine
+        alb[..., 0] = g; alb[..., 1] = g * 0.97; alb[..., 2] = g * 0.92
+        u = np.linspace(0, 1, w, endpoint=False)[None, :].repeat(h, 0)
+        v = np.linspace(0, 1, h, endpoint=False)[:, None].repeat(w, 1)
+        x = (u - 0.5) * 2 * COURTYARD_HALF_WIDTH
+        z = (v - 0.5) * (COURTYARD_Z_END - STREET_Z_END)
+        r = np.sqrt(x * x + z * z)
+        joint = ((x % 3.0) < 0.05) | ((z % 3.0) < 0.05)
+        for i in range(3):
+            alb[..., i] = np.where(joint, alb[..., i] * 0.55, alb[..., i])
+        ring = (np.abs(r - 6.0) < 0.35) | ((r < 4.6) & ((np.abs(x) < 0.25) | (np.abs(z) < 0.25)))
+        paint = ring & (fine > 0.3)
+        for i, c in enumerate((0.85, 0.5, 0.08)):
+            alb[..., i] = np.where(paint, c * (0.75 + 0.25 * n), alb[..., i])
         smooth = 0.2
     else:
         # 空き地: 乾いた土とがれきの粉。1枚 = 6m。
@@ -331,7 +378,9 @@ def prepare_ground():
     road = ground_texture("road")
     side = ground_texture("sidewalk")
     dirt = ground_texture("dirt")
-    z0, z1 = STREET_Z_START, STREET_Z_END
+    cross = ground_texture("crosswalk")
+    yard = ground_texture("courtyard")
+    z0, z1, z2 = STREET_Z_START, STREET_Z_END, COURTYARD_Z_END
     objs = [
         # 道路: 1枚 10m。u は x=-5 で 0、x=+5 で 1 になるようにずらす
         add_box("Road", -ROAD_HALF_WIDTH, ROAD_HALF_WIDTH, -1.0, 0.0, z0, z1, road, (10.0, 10.0), 0.5),
@@ -339,17 +388,37 @@ def prepare_ground():
         add_box("SidewalkR", ROAD_HALF_WIDTH, SIDEWALK_OUTER, -1.0, 0.0, z0, z1, side, (1.5, 1.5)),
         add_box("DirtL", -GROUND_OUTER, -SIDEWALK_OUTER, -1.0, 0.0, z0, z1, dirt, (6.0, 6.0)),
         add_box("DirtR", SIDEWALK_OUTER, GROUND_OUTER, -1.0, 0.0, z0, z1, dirt, (6.0, 6.0)),
+        # 中庭: 1枚の画像を全体に貼る（u = 0〜1 が x = -24〜24、v = 0〜1 が z = 128〜160）
+        add_box("Courtyard", -COURTYARD_HALF_WIDTH, COURTYARD_HALF_WIDTH, -1.0, 0.0, z1, z2, yard,
+                (2 * COURTYARD_HALF_WIDTH, z2 - z1), 0.5),
+        add_box("CourtyardOutL", -GROUND_OUTER, -COURTYARD_HALF_WIDTH, -1.0, 0.0, z1, z2, dirt, (6.0, 6.0)),
+        add_box("CourtyardOutR", COURTYARD_HALF_WIDTH, GROUND_OUTER, -1.0, 0.0, z1, z2, dirt, (6.0, 6.0)),
     ]
+    # 中庭の v は z=128 で 0 から始める
+    yard_obj = objs[5]
+    uv = yard_obj.data.uv_layers[0].data
+    for loop in yard_obj.data.loops:
+        uv[loop.index].uv.y -= z1 / (z2 - z1)
+    # 横断歩道: 道路の上に 5mm だけ浮かせた薄い板
+    for i, cz in enumerate(CROSSWALK_ZS):
+        o = add_box(f"Crosswalk{i}", -ROAD_HALF_WIDTH, ROAD_HALF_WIDTH, -0.01, 0.005,
+                    cz - CROSSWALK_DEPTH / 2, cz + CROSSWALK_DEPTH / 2, cross,
+                    (2 * ROAD_HALF_WIDTH, CROSSWALK_DEPTH), 0.5)
+        uvd = o.data.uv_layers[0].data
+        for loop in o.data.loops:
+            uvd[loop.index].uv.y -= (cz - CROSSWALK_DEPTH / 2) / CROSSWALK_DEPTH
+        objs.append(o)
     out_dir = os.path.join(OUT_DIR, "ground")
     export(objs, os.path.join(out_dir, "LastStandGround.fbx"))
 
-    # 当たり判定: 地面1枚と、左右・スタートの後ろの見えない壁
+    # 当たり判定: 地面1枚と、左右・スタートの後ろ・中庭の奥の見えない壁
     reset_scene()
     col = [
-        add_box("ColGround", -GROUND_OUTER, GROUND_OUTER, -1.0, 0.0, z0, z1),
-        add_box("ColWallL", -BOUNDS_X - 1.0, -BOUNDS_X, 0.0, BOUNDS_HEIGHT, z0, z1),
-        add_box("ColWallR", BOUNDS_X, BOUNDS_X + 1.0, 0.0, BOUNDS_HEIGHT, z0, z1),
-        add_box("ColWallStart", -BOUNDS_X, BOUNDS_X, 0.0, BOUNDS_HEIGHT, z0 - 1.0, z0 + 2.0),
+        add_box("ColGround", -GROUND_OUTER, GROUND_OUTER, -1.0, 0.0, z0, z2),
+        add_box("ColWallL", -BOUNDS_X - 1.0, -BOUNDS_X, 0.0, BOUNDS_HEIGHT, z0, z2),
+        add_box("ColWallR", BOUNDS_X, BOUNDS_X + 1.0, 0.0, BOUNDS_HEIGHT, z0, z2),
+        add_box("ColWallStart", -BOUNDS_X, BOUNDS_X, 0.0, BOUNDS_HEIGHT, z0 - 1.0, z0),
+        add_box("ColWallEnd", -BOUNDS_X, BOUNDS_X, 0.0, BOUNDS_HEIGHT, z2, z2 + 1.0),
     ]
     export(col, os.path.join(out_dir, "LastStandCollision.fbx"))
 
