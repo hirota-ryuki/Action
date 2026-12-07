@@ -5,6 +5,7 @@
 #include "Enemy.h"
 #include "GameCamera.h"
 #include "BossStage.h"
+#include "LastStandStage.h"
 #include "SkillBase.h"
 #include "GameClock.h"
 #include "BurningGround.h"
@@ -30,6 +31,7 @@ Game::~Game()
 {
 	// UI はキャラクターを読んでいるので、キャラクターより先に消す。
 	DeleteGO(m_uiManager);
+	DeleteGO(m_lastStandStage);
 	DeleteGO(m_bossStage);
 	DeleteGO(m_player);
 	DeleteGO(m_enemy);
@@ -63,8 +65,11 @@ bool Game::Start()
 
 	// 優先度0=ステージ（最初に配置）、優先度1=キャラ、優先度2=カメラ、優先度3=UI（キャラが動いたあとの値を出す）。
 	m_bossStage = NewGO<BossStage>(0, "bossStage");
+	// LastStand（テスト）: 広間の手前の一本道から始め、砦の門をくぐると広間へ移る。
+	m_lastStandStage = NewGO<LastStandStage>(0, "lastStandStage");
 	m_player = NewGO<Player>(1, "player");
-	m_player->SetPosition(BossStage::GetPlayerStartPosition());
+	m_player->SetPosition(LastStandStage::GetPlayerStartPosition());
+	m_lastStandStage->SetPlayer(m_player);
 	m_enemy = NewGO<Enemy>(1, "enemy");
 	m_enemy->SetPosition(BossStage::GetEnemyStartPosition());
 	m_gameCamera = NewGO<GameCamera>(2, "gameCamera");
