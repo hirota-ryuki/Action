@@ -20,10 +20,13 @@ public:
 	static constexpr int ENEMY_AREA_COUNT = 3;
 	// ボスを置く場所（中庭の真ん中、cm）。
 	static Vector3 GetBossPosition();
+	// ステージの真ん中（cm）。スカイキューブを置く。
+	static Vector3 GetCenterPosition();
 
 private:
 	struct Piece {
 		std::unique_ptr<ModelRender> model;
+		std::unique_ptr<ModelRender> collision;   // 当たり判定の箱（描かない）
 		std::unique_ptr<PhysicsStaticObject> physics;
 	};
 

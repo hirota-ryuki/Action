@@ -19,6 +19,8 @@ namespace
 	constexpr float BOSS_IBL_LUMINANCE = 0.08f;
 	// 露出は画面の平均の明るさに合わせて自動で変わる。暗い広間を昼のように持ち上げないよう、中間の明るさを下げる（ふつうは 0.18）。
 	constexpr float BOSS_SCENE_MIDDLE_GRAY = 0.05f;
+	// スカイキューブの大きさ（エンジンの初めの値は 1000）。
+	constexpr float LAST_STAND_SKY_SCALE = 20000.0f;
 }
 
 Game::Game()
@@ -59,15 +61,14 @@ bool Game::Start()
 	// GameCamera::Start() が完了するまでの仮カメラ設定。
 	g_camera3D->SetPosition({ 0.0f, 180.0f, -600.0f });
 	g_camera3D->SetTarget({ 0.0f, 80.0f, 0.0f });
-	g_camera3D->SetFar(40000.0f);
+	g_camera3D->SetFar(80000.0f);   // 大きくしたスカイキューブ（LAST_STAND_SKY_SCALE）の奥まで描く
 
 	// 優先度0=ステージ（最初に配置）、優先度1=キャラ、優先度2=カメラ、優先度3=UI（キャラが動いたあとの値を出す）。
 	// LastStand（テスト）: 一本道の入口から始め、奥の砦の中庭でボスと戦う。ボス戦の広間は使わない。
 	m_lastStandStage = NewGO<LastStandStage>(0, "lastStandStage");
 	m_player = NewGO<Player>(1, "player");
 	m_player->SetPosition(LastStandStage::GetPlayerStartPosition());
-	m_enemy = NewGO<Enemy>(1, "enemy");
-	m_enemy->SetPosition(LastStandStage::GetBossPosition());
+	// テストのブランチでは敵（黒騎士）を置かない。
 	m_gameCamera = NewGO<GameCamera>(2, "gameCamera");
 	m_uiManager = NewGO<UIManager>(3, "uiManager");
 	m_uiManager->SetPlayer(m_player);
@@ -76,6 +77,9 @@ bool Game::Start()
 	m_skyCube = NewGO<nsK2Engine::SkyCube>(0, "skyCube");
 	m_skyCube->SetType(nsK2Engine::enSkyCubeType_NightToon);
 	m_skyCube->SetLuminance(BOSS_SKY_LUMINANCE);
+	// 一本道（長さ約 160m）がまるごと入るよう、ステージの真ん中に置いて大きくする。
+	m_skyCube->SetPosition(LastStandStage::GetCenterPosition());
+	m_skyCube->SetScale(LAST_STAND_SKY_SCALE);
 	g_renderingEngine->SetAmbientByIBLTexture(m_skyCube->GetTextureFilePath(), BOSS_IBL_LUMINANCE);
 
 	return true;

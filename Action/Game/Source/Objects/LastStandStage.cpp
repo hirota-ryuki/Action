@@ -154,6 +154,7 @@ namespace
 		{ 0.0f, 0.0f, 10500.0f },   // エリア3
 	};
 	const Vector3 BOSS_POSITION = { 0.0f, 100.0f, 14400.0f };   // 中庭の真ん中（オレンジの円）
+	const Vector3 CENTER_POSITION = { 0.0f, 0.0f, 7800.0f };    // 道の入口（Z = -400）から中庭の奥（Z = 16000）までの真ん中
 }
 
 bool LastStandStage::Start()
@@ -178,9 +179,14 @@ bool LastStandStage::Start()
 		piece.model->SetPosition(placement.position);
 		piece.model->Update();
 
-		// 当たり判定は見た目と同じ形（テストなので単純な形にはしない）。
+		// 当たり判定は、部品を囲むすき間のない箱（_col。描かない）。見た目の形は窓や壊れた所に穴があり、すり抜けるため。
+		snprintf(path, sizeof(path), "%s%s/%s_r%d_col.fbx", MODEL_DIR, placement.part, placement.part, placement.rotation);
+		piece.collision = std::make_unique<ModelRender>();
+		piece.collision->Init(path, nullptr, 0, enModelUpAxisZ, false);
+		piece.collision->SetPosition(placement.position);
+		piece.collision->Update();
 		piece.physics = std::make_unique<PhysicsStaticObject>();
-		piece.physics->CreateFromModel(piece.model->GetModel(), piece.model->GetModel().GetWorldMatrix());
+		piece.physics->CreateFromModel(piece.collision->GetModel(), piece.collision->GetModel().GetWorldMatrix());
 		piece.physics->SetFriction(1.0f);
 		m_pieces.push_back(std::move(piece));
 	}
@@ -208,4 +214,9 @@ Vector3 LastStandStage::GetEnemySpawnPosition(int area)
 Vector3 LastStandStage::GetBossPosition()
 {
 	return BOSS_POSITION;
+}
+
+Vector3 LastStandStage::GetCenterPosition()
+{
+	return CENTER_POSITION;
 }

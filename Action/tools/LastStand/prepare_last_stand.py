@@ -8,6 +8,7 @@ blender -b --factory-startup -P prepare_last_stand.py -- <Meshy の FBX と zip 
 出力（Game/Assets/modelData/stage/laststand/）:
     <部品>/<部品>_r0.fbx・_r90.fbx・_r180.fbx・_r270.fbx  Y 軸まわりに前もって回した4つ（ゲームでは位置だけ決めて置く）
     <部品>/<部品>_albedo.png・_spec.png・_normal.png       4つで同じテクスチャを使う
+    <部品>/<部品>_r0_col.fbx など                         当たり判定の箱（描かない。門だけは通り道を空ける）
     ground/LastStandGround.fbx       道路・歩道・空き地・横断歩道・中庭（見た目）
     ground/LastStandCollision.fbx    地面と、外へ出ないための見えない壁（当たり判定だけ）
 部品の置き場所はゲームのコード（LastStandStage.cpp）に書く。ここでは1つずつの形に整えるだけ。
@@ -173,6 +174,24 @@ def reset_scene():
 # ---------------------------------------------------------------------------
 # 部品
 # ---------------------------------------------------------------------------
+GATE_PASSAGE_HALF = 2.6     # 門の通り道の半分の幅（m）
+GATE_PASSAGE_HEIGHT = 4.3   # 門の通り道の高さ（m）
+MIN_COLLISION_THICKNESS = 0.3
+
+
+def collision_boxes(name, size):
+    """回す前の部品の当たり判定の箱（Blender の座標: 幅 x、奥行き y、高さ z。原点は底の真ん中）。"""
+    sx, sy, sz = size.x / 2, max(size.y, MIN_COLLISION_THICKNESS) / 2, size.z
+    # add_box はゲームの座標 (x, y=高さ, z=-Blender の y) で受け取る
+    if name == "fortress_gate":
+        return [
+            add_box("ColPillarL", -sx, -GATE_PASSAGE_HALF, 0.0, sz, -sy, sy),
+            add_box("ColPillarR", GATE_PASSAGE_HALF, sx, 0.0, sz, -sy, sy),
+            add_box("ColLintel", -GATE_PASSAGE_HALF, GATE_PASSAGE_HALF, GATE_PASSAGE_HEIGHT, sz, -sy, sy),
+        ]
+    return [add_box("ColBox", -sx, sx, 0.0, sz, -sy, sy)]
+
+
 def prepare_part(name, meshy):
     reset_scene()
     bpy.ops.import_scene.fbx(filepath=os.path.join(MESHY_DIR, meshy + ".fbx"))
@@ -217,6 +236,21 @@ def prepare_part(name, meshy):
         o.data.name = o.name
         export([o], os.path.join(out_dir, f"{name}_r{deg}.fbx"))
         bpy.data.objects.remove(o)
+
+        # 当たり判定: すき間のない箱（Meshy の形は窓や壊れた所に穴があり、すり抜けるため）
+        col = collision_boxes(name, size)
+        bpy.ops.object.select_all(action="DESELECT")
+        for c in col:
+            c.select_set(True)
+        bpy.context.view_layer.objects.active = col[0]
+        if len(col) > 1:
+            bpy.ops.object.join()
+        c = bpy.context.view_layer.objects.active
+        c.rotation_euler = (0.0, 0.0, np.radians(deg))
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
+        c.name = f"{name}_r{deg}_col"
+        export([c], os.path.join(out_dir, f"{name}_r{deg}_col.fbx"))
+        bpy.data.objects.remove(c)
     log("PART", name, "size(m) x=%.2f y=%.2f z=%.2f" % tuple(size), "tris", sum(len(p.vertices) - 2 for p in obj.data.polygons))
 
 
