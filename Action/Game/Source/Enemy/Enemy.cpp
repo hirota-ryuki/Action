@@ -60,18 +60,18 @@ namespace
 		CharacterModelDesc desc;
 		// 黒騎士。体は Meshy で作り、骨格を SK_Player に合わせる（tools/BlenderScripts/make_black_knight_meshy.py で作る）。
 		// アニメーションは既存のモーションを黒騎士の骨格へ移したもの（tools/BlenderScripts/retarget_black_knight.py で作る）。
-		desc.modelPath = "Assets/modelData/enemy/BlackKnight/BlackKnight.fbx";
+		desc.modelPath = "Assets/modelData/enemy/Mech/Mech.fbx";
 		desc.upAxis = enModelUpAxisZ;
 		desc.scale = MODEL_SCALE;
 		desc.clips.resize(enEnemyAnimClip_Num);
-		desc.clips[enEnemyAnimClip_Idle] = { "Assets/modelData/enemy/BlackKnight/Animation/Idle.fbx", true };
-		desc.clips[enEnemyAnimClip_Walk] = { "Assets/modelData/enemy/BlackKnight/Animation/Walk.fbx", true };
-		desc.clips[enEnemyAnimClip_Run] = { "Assets/modelData/enemy/BlackKnight/Animation/Run.fbx", true };
-		desc.clips[enEnemyAnimClip_Attack1] = { "Assets/modelData/enemy/BlackKnight/Animation/Attack1.fbx", false };
-		desc.clips[enEnemyAnimClip_Attack2] = { "Assets/modelData/enemy/BlackKnight/Animation/Attack2.fbx", false };
-		desc.clips[enEnemyAnimClip_Attack3] = { "Assets/modelData/enemy/BlackKnight/Animation/Attack3.fbx", false };
-		desc.clips[enEnemyAnimClip_Hit] = { "Assets/modelData/enemy/BlackKnight/Animation/Hit.fbx", false };
-		desc.clips[enEnemyAnimClip_Dead] = { "Assets/modelData/enemy/BlackKnight/Animation/Dead.fbx", false };
+		desc.clips[enEnemyAnimClip_Idle] = { "Assets/modelData/enemy/Mech/Mech.fbx", true };
+		desc.clips[enEnemyAnimClip_Walk] = { "Assets/modelData/enemy/Mech/Mech.fbx", true };
+		desc.clips[enEnemyAnimClip_Run] = { "Assets/modelData/enemy/Mech/Mech.fbx", true };
+		desc.clips[enEnemyAnimClip_Attack1] = { "Assets/modelData/enemy/Mech/Mech.fbx", false };
+		desc.clips[enEnemyAnimClip_Attack2] = { "Assets/modelData/enemy/Mech/Mech.fbx", false };
+		desc.clips[enEnemyAnimClip_Attack3] = { "Assets/modelData/enemy/Mech/Mech.fbx", false };
+		desc.clips[enEnemyAnimClip_Hit] = { "Assets/modelData/enemy/Mech/Mech.fbx", false };
+		desc.clips[enEnemyAnimClip_Dead] = { "Assets/modelData/enemy/Mech/Mech.fbx", false };
 		return desc;
 	}
 
